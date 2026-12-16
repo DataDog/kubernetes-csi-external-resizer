@@ -1,0 +1,28 @@
+# Datadog build of csi-resizer. Upstream's Dockerfile only copies a binary built outside of
+# Docker, so this one builds it and keeps the upstream Dockerfile untouched.
+#
+# FIPS comes from GOFIPS140 (the native Go FIPS 140-3 module), which needs no change to
+# release-tools/build.make: it builds with CGO_ENABLED=0 and reads GOFIPS140 from the env.
+
+ARG BUILDER_IMAGE
+ARG BASE_IMAGE
+
+FROM ${BUILDER_IMAGE} AS builder
+
+ENV GOFIPS140=v1.0.0
+ENV GOTOOLCHAIN=auto
+
+WORKDIR /build
+COPY . .
+
+RUN make build
+RUN go version -m bin/csi-resizer | grep -q "GOFIPS140=${GOFIPS140}"
+
+FROM ${BASE_IMAGE}
+
+LABEL maintainers="Compute"
+LABEL description="CSI External Resizer"
+
+COPY --from=builder /build/bin/csi-resizer /csi-resizer
+
+ENTRYPOINT ["/csi-resizer"]
